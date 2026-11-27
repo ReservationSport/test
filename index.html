@@ -6954,7 +6954,9 @@ window.loadPlan = async function(isExplicitUserAction = false) {
         
         const zeiten = ["07:15 - 08:00", "08:05 - 08:50", "08:55 - 09:40", "10:00 - 10:45", "10:50 - 11:35", "11:40 - 12:25", "12:50 - 13:35", "13:40 - 14:25", "14:30 - 15:15", "15:35 - 16:20", "16:25 - 17:10", "17:15 - 18:00"];
 
-        // Alte Überschrifts-Zeile entfernt (startet direkt leer)
+        const eigenerRaumFarbe = '#e89999'; // Unaufdringliches, gut lesbares Rötlich
+        const eigenerRaumTextFarbe = '#241111';
+
         let html = "";
 
         zeiten.forEach((zeitStr, rowIndex) => {
@@ -7017,15 +7019,37 @@ window.loadPlan = async function(isExplicitUserAction = false) {
                 const isMyBooking = (safeUserKuerzel !== "" && (istMeinVerfasser || istMeinLehrer || istMeinStvVerfasser || bracketUser === safeUserKuerzel));
                 const canEdit = isMyClass || isMyBooking;
                 
-                const hallenObj = (window.hallenConfig && window.hallenConfig[halle]) ? window.hallenConfig[halle] : null;
-                const bgFarbe = (hallenObj && !isAusfall) ? (hallenObj.color || hallenObj.farbe || '') : '';
+                const cleanHalle = halle.trim();
+                let bgFarbe = '';
+                let txtFarbe = '';
+
+                if (!isAusfall && cleanHalle) {
+                    const hallenObj = (window.hallenConfig && window.hallenConfig[cleanHalle])
+                        ? window.hallenConfig[cleanHalle]
+                        : (window.hallenConfig
+                            ? window.hallenConfig[Object.keys(window.hallenConfig).find(k => k.toLowerCase() === cleanHalle.toLowerCase())]
+                            : null);
+
+                    if (hallenObj) {
+                        bgFarbe = hallenObj.color || hallenObj.farbe || '';
+                    } else if (typeof window.getRaumFarbe === 'function') {
+                        const resolved = window.getRaumFarbe(cleanHalle);
+                        bgFarbe = (resolved && resolved !== '#ffd6d6') ? resolved : eigenerRaumFarbe;
+                        if (bgFarbe === eigenerRaumFarbe) {
+                            txtFarbe = eigenerRaumTextFarbe;
+                        }
+                    } else {
+                        bgFarbe = eigenerRaumFarbe;
+                        txtFarbe = eigenerRaumTextFarbe;
+                    }
+                }
                 
                 const borderClass = isStvBox ? "is-stv" : (canEdit ? "is-mine" : "not-mine");
                 const classList = ["box", isKlasseLeer ? "empty" : "", borderClass, isAusfall ? "ausfall-mode" : ""].filter(Boolean).join(" ");
                 
                 html += `
                 <div class="${classList}" data-slot="${absoluteSlot}" data-time="${zeitStr}" 
-                       style="background-color: ${bgFarbe}; cursor: ${canEdit ? 'pointer' : 'default'}; position: relative;">
+                       style="${bgFarbe ? `background-color: ${bgFarbe};` : ''} ${txtFarbe ? `color: ${txtFarbe};` : ''} cursor: ${canEdit ? 'pointer' : 'default'}; position: relative;">
                        <div class="klasse-label">${klasse}</div>
                        <div class="lehrer-info">${lehrer}</div>
                        <div class="halle-label">${halle}</div>
@@ -7053,20 +7077,7 @@ window.loadPlan = async function(isExplicitUserAction = false) {
                 notizElement.innerHTML = '<span class="material-symbols-outlined" style="color: #ff9800; font-size: 22px; line-height: 1;">stylus_note</span>';
                 Object.assign(notizElement.style, { position: 'absolute', top: '-2px', left: '4px', cursor: 'pointer', zIndex: '5' });
                 notizElement.onclick = (e) => { 
-                    e.stopPropagation(); 
-                    if (typeof showNotizDetailPopup === "function") showNotizDetailPopup(slotData.klasse || "", slotData.kommentar); 
-                };
-                box.appendChild(notizElement);
-            }
-
-            if (slotData.material && slotData.material.trim() !== "") {
-                if (typeof markBoxWithMaterialIcon === "function") markBoxWithMaterialIcon(box, slotData.material, slotData.details || slotData.kommentar || "");
-            }
-        });
-    } catch(e) { 
-        container.innerHTML = `<div class="box info-box" style="color:red; grid-column: span 6;">Fehler: Daten konnten nicht geladen werden.</div>`;
-    }
-};
+                    e.stopPropagation();
     
     
 /* ============================================================
