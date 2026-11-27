@@ -8663,8 +8663,30 @@ function executePayloads(payloadArray, onCompleteVisuals) {
     
 
 /* ============================================================
-   10.2. HALLE RESERVIEREN (Inkl. eigener Räumlichkeit)
+   10.2. HALLE RESERVIEREN (Inkl. eigener Räumlichkeit & Pastellrot)
    ============================================================ */
+
+const CUSTOM_RAUM_FARBE = '#ffd6d6'; // Helles Pastellrot für frei eingetragene Räume
+const CUSTOM_RAUM_TEXT_FARBE = '#2b1212';
+
+window.getRaumFarbe = function(raumName) {
+    const cleanName = (raumName || "").trim();
+    if (!cleanName || cleanName === "Ausfall") return "";
+
+    if (window.hallenConfig) {
+        if (window.hallenConfig[cleanName]?.color) {
+            return window.hallenConfig[cleanName].color;
+        }
+        const matchedKey = Object.keys(window.hallenConfig).find(
+            k => k.toLowerCase() === cleanName.toLowerCase()
+        );
+        if (matchedKey && window.hallenConfig[matchedKey]?.color) {
+            return window.hallenConfig[matchedKey].color;
+        }
+    }
+
+    return CUSTOM_RAUM_FARBE;
+};
 
 window.initHallenConfig = async function() {
     try {
@@ -8682,6 +8704,7 @@ window.initHallenConfig = async function() {
                     window.hallenConfig[item.raum] = {
                         color: item.farbe || '#333333',
                         icon: item.icon || 'meeting_room',
+                        // Speichert auch alle anderen Felder aus der DB (z.B. für Taskmanager)
                         ...item 
                     };
                 }
@@ -8702,6 +8725,7 @@ function handleReservationUI(time, slot, klasse) {
     
     if (!modalContainer) return;
 
+    // Header aktualisieren
     if (titleEl) {
         titleEl.innerText = "HALLE/RAUM WÄHLEN";
         titleEl.style.color = "#e67e22";
@@ -8714,12 +8738,14 @@ function handleReservationUI(time, slot, klasse) {
     const istEigenerRaumAktiv = aktuelleHalleInBox !== "" &&
         aktuelleHalleInBox !== "---" &&
         (!window.hallenConfig || !Object.keys(window.hallenConfig).some(k => k.toLowerCase() === aktuelleHalleInBox.toLowerCase()));
-
+    
+    // Logik für besetzte Hallen
     const currentSlot = parseInt(slot);
     const rowIndex = Math.floor((currentSlot - 1) / 5);
     const startSlot = (rowIndex * 5) + 1;
     const endSlot = startSlot + 4;
     
+    // Wir sammeln hier alle atomaren Hallenteile (z.B. "halle 1", "halle 2")
     let besetzteEinzelHallen = []; 
 
     for (let s = startSlot; s <= endSlot; s++) {
@@ -8727,6 +8753,7 @@ function handleReservationUI(time, slot, klasse) {
         
         const data = window.lastPlanData ? window.lastPlanData[s] : null;
         if (data && data.halle && data.halle !== "Ausfall") {
+            // Hallen-String am "+" trennen, trimmen und kleinschreiben
             const teile = data.halle.split('+').map(h => h.trim().toLowerCase());
             
             teile.forEach(teil => {
@@ -8752,14 +8779,19 @@ function handleReservationUI(time, slot, klasse) {
             </div>`;
     }
 
+    // Hallen aus hallenConfig (oder Fallback-Array) ermitteln
     let hallen = [];
     if (window.hallenConfig) {
         hallen = Array.isArray(window.hallenConfig) ? window.hallenConfig : Object.keys(window.hallenConfig);
     }
     
     hallen.forEach(h => {
+        // Option aufbrechen, um Einzelteile zu vergleichen
         const optionTeile = h.trim().toLowerCase().split('+').map(part => part.trim());
+        
+        // Prüfen, ob irgendein Teil dieser Option in den besetzten Hallen vorkommt
         const istGesperrt = optionTeile.some(teil => besetzteEinzelHallen.includes(teil));
+        
         const istAktiv = (h.trim() === aktuelleHalleInBox);
         const wrapperClass = `hallen-option-wrapper ${istGesperrt ? 'disabled' : ''} ${istAktiv ? 'selected' : ''}`;
         const iconName = (window.hallenConfig && window.hallenConfig[h] && window.hallenConfig[h].icon) ? window.hallenConfig[h].icon : "meeting_room";
@@ -8828,7 +8860,7 @@ window.applyCustomHalleSelection = function(time, slot, klasse, triggerEl) {
 
     window.applyHalleSelection(eigenerRaum, time, slot, klasse, wrapperEl, '');
 };
-
+    
 // --- GLOBALE VARIABLEN UND FUNKTIONEN ---
 window.currentSaveController = null;
     
@@ -8839,6 +8871,7 @@ window.applyHalleSelection = async function(neueHalle, time, slot, klasse, btn, 
     const slotNum = parseInt(slot, 10);
     const istLoeschenOderAusfall = (neueHalle === "" || neueHalle === "Ausfall" || neueHalle === "beendet");
 
+    // 🛡️ DIREKTER LIVE-CHECK BEIM KLICK (Bevor der Klick verarbeitet wird)
     if (!istLoeschenOderAusfall && supabaseClient) {
         btn.style.pointerEvents = "none";
         btn.style.opacity = "0.6";
@@ -8861,6 +8894,7 @@ window.applyHalleSelection = async function(neueHalle, time, slot, klasse, btn, 
                 let belegtDurch = "";
 
                 aktuelleBuchungen.forEach(eintrag => {
+                    // Ignorieren, wenn es sich um den eigenen bestehenden Slot handelt (Update-Fall)
                     if (parseInt(eintrag.slot, 10) === slotNum) return;
 
                     const hBestehend = (eintrag.halle || "").trim().toLowerCase();
@@ -8890,12 +8924,14 @@ window.applyHalleSelection = async function(neueHalle, time, slot, klasse, btn, 
         }
     }
 
+    // --- AB HIER LÄUFT DEIN GEWOHNTER CODE WEITER ---
     btn.style.pointerEvents = "none";
     btn.style.opacity = "0.6";
 
     const currentSlotData = (window.lastPlanData && window.lastPlanData[slotNum]) ? window.lastPlanData[slotNum] : {};
     const now = new Date().toISOString();
 
+    // 🛠️ KUERZEL ZUVERLÄSSIG HOLEN
     let rawUserKuerzel = "";
     if (typeof userKuerzel === 'string' && userKuerzel.trim() !== "") {
         rawUserKuerzel = userKuerzel;
@@ -8907,9 +8943,11 @@ window.applyHalleSelection = async function(neueHalle, time, slot, klasse, btn, 
     }
     const safeUserKuerzel = String(rawUserKuerzel).trim();
 
+    // 🛡️ STV-PRÜFUNG: Bestehenden Verfasser beibehalten, falls (für ... vorhanden
     const _oldVerf = currentSlotData.verfasser || "";
     const finalVerfasser = _oldVerf.toLowerCase().includes('(für ') ? _oldVerf : safeUserKuerzel;
 
+    // Visueller Callback (wird von prozessiereAktion aufgerufen)
     const onCompleteVisuals = (payloadData) => {
         if (btn) {
             btn.style.pointerEvents = "auto";
@@ -8920,6 +8958,7 @@ window.applyHalleSelection = async function(neueHalle, time, slot, klasse, btn, 
         const zugewieseneHalle = payloadData.halle;
         const zugewiesenerTyp = payloadData.typ;
 
+        // Lokalen Cache aktualisieren
         if (window.lastPlanData && window.lastPlanData[currentSlotId]) {
             window.lastPlanData[currentSlotId].halle = zugewieseneHalle;
             window.lastPlanData[currentSlotId].typ = zugewiesenerTyp || "";
@@ -8928,6 +8967,7 @@ window.applyHalleSelection = async function(neueHalle, time, slot, klasse, btn, 
 
         const box = document.querySelector(`[data-slot="${currentSlotId}"]`);
         if (box) {
+            // Label und Farbe/Ausfall-Mode setzen
             const label = box.querySelector('.halle-label');
             if (label) label.innerText = zugewieseneHalle;
             
@@ -8935,13 +8975,17 @@ window.applyHalleSelection = async function(neueHalle, time, slot, klasse, btn, 
             if (zugewieseneHalle === "Ausfall") {
                 box.classList.add('ausfall-mode');
                 box.style.backgroundColor = "";
+                box.style.color = "";
+            } else if (!zugewieseneHalle) {
+                box.style.backgroundColor = "";
+                box.style.color = "";
             } else {
-                const farbe = (zugewieseneHalle !== "" && window.hallenConfig && window.hallenConfig[zugewieseneHalle]) 
-                            ? window.hallenConfig[zugewieseneHalle].color 
-                            : "";
+                const farbe = window.getRaumFarbe(zugewieseneHalle);
                 box.style.backgroundColor = farbe;
+                box.style.color = (farbe === CUSTOM_RAUM_FARBE) ? CUSTOM_RAUM_TEXT_FARBE : "";
             }
 
+            // Icon-Logik (fix/lock)
             let lockIcon = box.querySelector('.lock-icon-container');
             if (!lockIcon) {
                 lockIcon = document.createElement('div');
@@ -8958,6 +9002,7 @@ window.applyHalleSelection = async function(neueHalle, time, slot, klasse, btn, 
         }
     };
 
+    // Payload für die Pipeline zusammenstellen
     const payload = {
         origin: 'handleReservationUI',
         datum: targetDate,
@@ -8973,6 +9018,7 @@ window.applyHalleSelection = async function(neueHalle, time, slot, klasse, btn, 
         verfasser: finalVerfasser
     };
 
+    // Übergabe an prozessiereAktion (Regelt Doppellektion, Konfliktprüfung & Queue)
     if (typeof window.prozessiereAktion === 'function') {
         window.prozessiereAktion(payload, onCompleteVisuals);
     } else {
@@ -8982,7 +9028,6 @@ window.applyHalleSelection = async function(neueHalle, time, slot, klasse, btn, 
         }
     }
 };
-
     
 /* ============================================================
    10.3. MATERIAL BUCHEN
