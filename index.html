@@ -7077,7 +7077,20 @@ window.loadPlan = async function(isExplicitUserAction = false) {
                 notizElement.innerHTML = '<span class="material-symbols-outlined" style="color: #ff9800; font-size: 22px; line-height: 1;">stylus_note</span>';
                 Object.assign(notizElement.style, { position: 'absolute', top: '-2px', left: '4px', cursor: 'pointer', zIndex: '5' });
                 notizElement.onclick = (e) => { 
-                    e.stopPropagation();
+                    e.stopPropagation(); 
+                    if (typeof showNotizDetailPopup === "function") showNotizDetailPopup(slotData.klasse || "", slotData.kommentar); 
+                };
+                box.appendChild(notizElement);
+            }
+
+            if (slotData.material && slotData.material.trim() !== "") {
+                if (typeof markBoxWithMaterialIcon === "function") markBoxWithMaterialIcon(box, slotData.material, slotData.details || slotData.kommentar || "");
+            }
+        });
+    } catch(e) { 
+        container.innerHTML = `<div class="box info-box" style="color:red; grid-column: span 6;">Fehler: Daten konnten nicht geladen werden.</div>`;
+    }
+};
     
     
 /* ============================================================
