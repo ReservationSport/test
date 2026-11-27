@@ -6954,8 +6954,8 @@ window.loadPlan = async function(isExplicitUserAction = false) {
         
         const zeiten = ["07:15 - 08:00", "08:05 - 08:50", "08:55 - 09:40", "10:00 - 10:45", "10:50 - 11:35", "11:40 - 12:25", "12:50 - 13:35", "13:40 - 14:25", "14:30 - 15:15", "15:35 - 16:20", "16:25 - 17:10", "17:15 - 18:00"];
 
-        const eigenerRaumFarbe = '#e89999';
-        const eigenerRaumTextFarbe = '#241111';
+        const eigenerRaumFarbe = (typeof CUSTOM_RAUM_FARBE !== 'undefined') ? CUSTOM_RAUM_FARBE : '#6b1d29';
+        const eigenerRaumTextFarbe = (typeof CUSTOM_RAUM_TEXT_FARBE !== 'undefined') ? CUSTOM_RAUM_TEXT_FARBE : '#f7e6e8';
 
         let html = "";
 
@@ -7033,8 +7033,7 @@ window.loadPlan = async function(isExplicitUserAction = false) {
                     if (hallenObj) {
                         bgFarbe = hallenObj.color || hallenObj.farbe || '';
                     } else if (typeof window.getRaumFarbe === 'function') {
-                        const resolved = window.getRaumFarbe(cleanHalle);
-                        bgFarbe = (resolved && resolved !== '#ffd6d6') ? resolved : eigenerRaumFarbe;
+                        bgFarbe = window.getRaumFarbe(cleanHalle) || eigenerRaumFarbe;
                         if (bgFarbe === eigenerRaumFarbe) {
                             txtFarbe = eigenerRaumTextFarbe;
                         }
@@ -7285,8 +7284,8 @@ window.syncPlan = async function() {
         }
         const safeUserKuerzel = String(rawUserKuerzel).trim().toLowerCase();
 
-        const eigenerRaumFarbe = (typeof CUSTOM_RAUM_FARBE !== 'undefined') ? CUSTOM_RAUM_FARBE : '#e89999';
-        const eigenerRaumTextFarbe = (typeof CUSTOM_RAUM_TEXT_FARBE !== 'undefined') ? CUSTOM_RAUM_TEXT_FARBE : '#241111';
+        const eigenerRaumFarbe = (typeof CUSTOM_RAUM_FARBE !== 'undefined') ? CUSTOM_RAUM_FARBE : '#6b1d29';
+        const eigenerRaumTextFarbe = (typeof CUSTOM_RAUM_TEXT_FARBE !== 'undefined') ? CUSTOM_RAUM_TEXT_FARBE : '#f7e6e8';
 
         Object.keys(newPlan).forEach(slot => {
             const slotData = newPlan[slot] || {};
@@ -7344,8 +7343,7 @@ window.syncPlan = async function() {
                 if (hallenObj) {
                     bgFarbe = hallenObj.color || hallenObj.farbe || '';
                 } else if (typeof window.getRaumFarbe === 'function') {
-                    const resolved = window.getRaumFarbe(cleanHalle);
-                    bgFarbe = (resolved && resolved !== '#ffd6d6') ? resolved : eigenerRaumFarbe;
+                    bgFarbe = window.getRaumFarbe(cleanHalle) || eigenerRaumFarbe;
                     if (bgFarbe === eigenerRaumFarbe) {
                         txtFarbe = eigenerRaumTextFarbe;
                     }
@@ -8713,11 +8711,11 @@ function executePayloads(payloadArray, onCompleteVisuals) {
     
 
 /* ============================================================
-   10.2. HALLE RESERVIEREN (Inkl. eigener Räumlichkeit & Pastellrot)
+   10.2. HALLE RESERVIEREN (Inkl. eigener Räumlichkeit & Weinrot)
    ============================================================ */
 
-const CUSTOM_RAUM_FARBE = '#e89999'; // Unaufdringliches, gut lesbares Rötlich für eigene Räume
-const CUSTOM_RAUM_TEXT_FARBE = '#241111';
+const CUSTOM_RAUM_FARBE = '#6b1d29';     // Weinrot für frei eingetragene Räume
+const CUSTOM_RAUM_TEXT_FARBE = '#f7e6e8'; // Helle, gut lesbare Schrift auf Weinrot
 
 window.getRaumFarbe = function(raumName) {
     const cleanName = (raumName || "").trim();
