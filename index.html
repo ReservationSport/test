@@ -8663,9 +8663,8 @@ function executePayloads(payloadArray, onCompleteVisuals) {
     
 
 /* ============================================================
-   10.2. HALLE RESERVIEREN
+   10.2. HALLE RESERVIEREN (Inkl. eigener Räumlichkeit)
    ============================================================ */
-
 
 window.initHallenConfig = async function() {
     try {
@@ -8683,7 +8682,6 @@ window.initHallenConfig = async function() {
                     window.hallenConfig[item.raum] = {
                         color: item.farbe || '#333333',
                         icon: item.icon || 'meeting_room',
-                        // Speichert auch alle anderen Felder aus der DB (z.B. für Taskmanager)
                         ...item 
                     };
                 }
@@ -8696,7 +8694,6 @@ window.initHallenConfig = async function() {
         return {};
     }
 };
-    
 
 function handleReservationUI(time, slot, klasse) {
     const modalContainer = document.querySelector('.eigenesmenu-container');
@@ -8705,7 +8702,6 @@ function handleReservationUI(time, slot, klasse) {
     
     if (!modalContainer) return;
 
-    // Header aktualisieren
     if (titleEl) {
         titleEl.innerText = "HALLE/RAUM WÄHLEN";
         titleEl.style.color = "#e67e22";
@@ -8715,14 +8711,15 @@ function handleReservationUI(time, slot, klasse) {
     }
 
     const aktuelleHalleInBox = window.currentEditBox?.querySelector('.halle-label')?.innerText.trim() || "";
-    
-    // Logik für besetzte Hallen
+    const istEigenerRaumAktiv = aktuelleHalleInBox !== "" &&
+        aktuelleHalleInBox !== "---" &&
+        (!window.hallenConfig || !Object.keys(window.hallenConfig).some(k => k.toLowerCase() === aktuelleHalleInBox.toLowerCase()));
+
     const currentSlot = parseInt(slot);
     const rowIndex = Math.floor((currentSlot - 1) / 5);
     const startSlot = (rowIndex * 5) + 1;
     const endSlot = startSlot + 4;
     
-    // Wir sammeln hier alle atomaren Hallenteile (z.B. "halle 1", "halle 2")
     let besetzteEinzelHallen = []; 
 
     for (let s = startSlot; s <= endSlot; s++) {
@@ -8730,7 +8727,6 @@ function handleReservationUI(time, slot, klasse) {
         
         const data = window.lastPlanData ? window.lastPlanData[s] : null;
         if (data && data.halle && data.halle !== "Ausfall") {
-            // Hallen-String am "+" trennen, trimmen und kleinschreiben
             const teile = data.halle.split('+').map(h => h.trim().toLowerCase());
             
             teile.forEach(teil => {
@@ -8745,6 +8741,24 @@ function handleReservationUI(time, slot, klasse) {
         <div class="eigenesmenu-liste" id="menu-options-list">
             <div class="scroll-wrapper">`;
 
+    // Eigene Räumlichkeit manuell eintragen
+    html += `
+        <div class="custom-raum-box" style="display: flex; gap: 8px; margin-bottom: 12px; align-items: center;">
+            <input type="text"
+                   id="custom-raum-input"
+                   placeholder="Eigener Raum / Ort (z. B. Aula, Zimmer 104)"
+                   value="${istEigenerRaumAktiv ? aktuelleHalleInBox.replace(/"/g, '&quot;') : ''}"
+                   onkeydown="if(event.key==='Enter'){event.preventDefault();window.applyCustomHalleSelection('${time}','${slot}','${klasse}',this);}"
+                   style="flex: 1; height: 42px; padding: 0 12px; background: #1f1f1f; color: #fff; border: 1px solid #555; border-radius: 6px; font-size: 14px; box-sizing: border-box;" />
+            <button type="button"
+                    id="custom-raum-btn"
+                    onclick="window.applyCustomHalleSelection('${time}','${slot}','${klasse}',this)"
+                    style="height: 42px; padding: 0 14px; background: #e67e22; color: #111; font-weight: 600; border: none; border-radius: 6px; cursor: pointer; display: flex; align-items: center; gap: 4px;">
+                <span class="material-symbols-outlined" style="font-size: 18px;">check</span>
+                <span>Übernehmen</span>
+            </button>
+        </div>`;
+
     // Löschen Button
     if (aktuelleHalleInBox !== "" && aktuelleHalleInBox !== "---") {
         html += `
@@ -8756,19 +8770,14 @@ function handleReservationUI(time, slot, klasse) {
             </div>`;
     }
 
-    // Hallen aus hallenConfig (oder Fallback-Array) ermitteln
     let hallen = [];
     if (window.hallenConfig) {
         hallen = Array.isArray(window.hallenConfig) ? window.hallenConfig : Object.keys(window.hallenConfig);
     }
     
     hallen.forEach(h => {
-        // Option aufbrechen, um Einzelteile zu vergleichen
         const optionTeile = h.trim().toLowerCase().split('+').map(part => part.trim());
-        
-        // Prüfen, ob irgendein Teil dieser Option in den besetzten Hallen vorkommt
         const istGesperrt = optionTeile.some(teil => besetzteEinzelHallen.includes(teil));
-        
         const istAktiv = (h.trim() === aktuelleHalleInBox);
         const wrapperClass = `hallen-option-wrapper ${istGesperrt ? 'disabled' : ''} ${istAktiv ? 'selected' : ''}`;
         const iconName = (window.hallenConfig && window.hallenConfig[h] && window.hallenConfig[h].icon) ? window.hallenConfig[h].icon : "meeting_room";
@@ -8809,7 +8818,21 @@ function handleReservationUI(time, slot, klasse) {
     if (header) modalContainer.appendChild(header);
     modalContainer.insertAdjacentHTML('beforeend', html);
 }
-    
+
+window.applyCustomHalleSelection = function(time, slot, klasse, triggerEl) {
+    const inputEl = document.getElementById('custom-raum-input');
+    const btnEl = document.getElementById('custom-raum-btn') || triggerEl;
+    if (!inputEl || !btnEl) return;
+
+    const eigenerRaum = inputEl.value.trim();
+    if (!eigenerRaum) {
+        inputEl.focus();
+        return;
+    }
+
+    window.applyHalleSelection(eigenerRaum, time, slot, klasse, btnEl, '');
+};
+
 // --- GLOBALE VARIABLEN UND FUNKTIONEN ---
 window.currentSaveController = null;
     
@@ -8820,7 +8843,6 @@ window.applyHalleSelection = async function(neueHalle, time, slot, klasse, btn, 
     const slotNum = parseInt(slot, 10);
     const istLoeschenOderAusfall = (neueHalle === "" || neueHalle === "Ausfall" || neueHalle === "beendet");
 
-    // 🛡️ DIREKTER LIVE-CHECK BEIM KLICK (Bevor der Klick verarbeitet wird)
     if (!istLoeschenOderAusfall && supabaseClient) {
         btn.style.pointerEvents = "none";
         btn.style.opacity = "0.6";
@@ -8838,21 +8860,20 @@ window.applyHalleSelection = async function(neueHalle, time, slot, klasse, btn, 
                 .lte('slot', endSlot);
 
             if (!error && aktuelleBuchungen) {
-                const gewählteHalleLower = neueHalle.trim().toLowerCase();
+                const gewaehlteHalleLower = neueHalle.trim().toLowerCase();
                 let istBereitsVergeben = false;
                 let belegtDurch = "";
 
                 aktuelleBuchungen.forEach(eintrag => {
-                    // Ignorieren, wenn es sich um den eigenen bestehenden Slot handelt (Update-Fall)
                     if (parseInt(eintrag.slot, 10) === slotNum) return;
 
                     const hBestehend = (eintrag.halle || "").trim().toLowerCase();
                     if (hBestehend === "" || hBestehend === "ausfall" || hBestehend === "beendet") return;
 
                     const teileBestehend = hBestehend.split('+').map(p => p.trim());
-                    const teileGewählt = gewählteHalleLower.split('+').map(p => p.trim());
+                    const teileGewaehlt = gewaehlteHalleLower.split('+').map(p => p.trim());
 
-                    const kollidiert = teileGewählt.some(gw => teileBestehend.includes(gw));
+                    const kollidiert = teileGewaehlt.some(gw => teileBestehend.includes(gw));
                     if (kollidiert) {
                         istBereitsVergeben = true;
                         belegtDurch = eintrag.verfasser || "Anderer";
@@ -8860,15 +8881,14 @@ window.applyHalleSelection = async function(neueHalle, time, slot, klasse, btn, 
                 });
 
                 if (istBereitsVergeben) {
-                    alert(`🛑 Kollision! Diese Halle (oder ein Teil davon) wurde soeben von ${belegtDurch} reserviert.`);
+                    alert(`🛑 Kollision! Diese Räumlichkeit (oder ein Teil davon) wurde soeben von ${belegtDurch} reserviert.`);
                     
-                    // Menü sofort schließen und echten Stand neu laden
                     if (typeof closeEditor === 'function') closeEditor();
                     const dp = document.getElementById('datePicker');
                     if (typeof changeDayAndLoad === 'function' && dp) {
                         await changeDayAndLoad(dp.value);
                     }
-                    return; // ABBRUCH! Kein Speichern, keine Doppelbelegung.
+                    return;
                 }
             }
         } catch (err) {
@@ -8881,14 +8901,12 @@ window.applyHalleSelection = async function(neueHalle, time, slot, klasse, btn, 
         }
     }
 
-    // --- AB HIER LÄUFT DEIN GEWOHNTER CODE WEITER ---
     btn.style.pointerEvents = "none";
     btn.style.opacity = "0.6";
 
     const currentSlotData = (window.lastPlanData && window.lastPlanData[slotNum]) ? window.lastPlanData[slotNum] : {};
     const now = new Date().toISOString();
 
-    // 🛠️ KUERZEL ZUVERLÄSSIG HOLEN
     let rawUserKuerzel = "";
     if (typeof userKuerzel === 'string' && userKuerzel.trim() !== "") {
         rawUserKuerzel = userKuerzel;
@@ -8900,11 +8918,9 @@ window.applyHalleSelection = async function(neueHalle, time, slot, klasse, btn, 
     }
     const safeUserKuerzel = String(rawUserKuerzel).trim();
 
-    // 🛡️ STV-PRÜFUNG: Bestehenden Verfasser beibehalten, falls (für ... vorhanden
     const _oldVerf = currentSlotData.verfasser || "";
     const finalVerfasser = _oldVerf.toLowerCase().includes('(für ') ? _oldVerf : safeUserKuerzel;
 
-    // Visueller Callback (wird von prozessiereAktion aufgerufen)
     const onCompleteVisuals = (payloadData) => {
         if (btn) {
             btn.style.pointerEvents = "auto";
@@ -8915,7 +8931,6 @@ window.applyHalleSelection = async function(neueHalle, time, slot, klasse, btn, 
         const zugewieseneHalle = payloadData.halle;
         const zugewiesenerTyp = payloadData.typ;
 
-        // Lokalen Cache aktualisieren
         if (window.lastPlanData && window.lastPlanData[currentSlotId]) {
             window.lastPlanData[currentSlotId].halle = zugewieseneHalle;
             window.lastPlanData[currentSlotId].typ = zugewiesenerTyp || "";
@@ -8924,7 +8939,6 @@ window.applyHalleSelection = async function(neueHalle, time, slot, klasse, btn, 
 
         const box = document.querySelector(`[data-slot="${currentSlotId}"]`);
         if (box) {
-            // Label und Farbe/Ausfall-Mode setzen
             const label = box.querySelector('.halle-label');
             if (label) label.innerText = zugewieseneHalle;
             
@@ -8939,7 +8953,6 @@ window.applyHalleSelection = async function(neueHalle, time, slot, klasse, btn, 
                 box.style.backgroundColor = farbe;
             }
 
-            // Icon-Logik (fix/lock)
             let lockIcon = box.querySelector('.lock-icon-container');
             if (!lockIcon) {
                 lockIcon = document.createElement('div');
@@ -8956,7 +8969,6 @@ window.applyHalleSelection = async function(neueHalle, time, slot, klasse, btn, 
         }
     };
 
-    // Payload für die Pipeline zusammenstellen
     const payload = {
         origin: 'handleReservationUI',
         datum: targetDate,
@@ -8972,7 +8984,6 @@ window.applyHalleSelection = async function(neueHalle, time, slot, klasse, btn, 
         verfasser: finalVerfasser
     };
 
-    // Übergabe an prozessiereAktion (Regelt Doppellektion, Konfliktprüfung & Queue)
     if (typeof window.prozessiereAktion === 'function') {
         window.prozessiereAktion(payload, onCompleteVisuals);
     } else {
