@@ -8741,24 +8741,6 @@ function handleReservationUI(time, slot, klasse) {
         <div class="eigenesmenu-liste" id="menu-options-list">
             <div class="scroll-wrapper">`;
 
-    // Eigene Räumlichkeit manuell eintragen
-    html += `
-        <div class="custom-raum-box" style="display: flex; gap: 8px; margin-bottom: 12px; align-items: center;">
-            <input type="text"
-                   id="custom-raum-input"
-                   placeholder="Eigener Raum / Ort (z. B. Aula, Zimmer 104)"
-                   value="${istEigenerRaumAktiv ? aktuelleHalleInBox.replace(/"/g, '&quot;') : ''}"
-                   onkeydown="if(event.key==='Enter'){event.preventDefault();window.applyCustomHalleSelection('${time}','${slot}','${klasse}',this);}"
-                   style="flex: 1; height: 42px; padding: 0 12px; background: #1f1f1f; color: #fff; border: 1px solid #555; border-radius: 6px; font-size: 14px; box-sizing: border-box;" />
-            <button type="button"
-                    id="custom-raum-btn"
-                    onclick="window.applyCustomHalleSelection('${time}','${slot}','${klasse}',this)"
-                    style="height: 42px; padding: 0 14px; background: #e67e22; color: #111; font-weight: 600; border: none; border-radius: 6px; cursor: pointer; display: flex; align-items: center; gap: 4px;">
-                <span class="material-symbols-outlined" style="font-size: 18px;">check</span>
-                <span>Übernehmen</span>
-            </button>
-        </div>`;
-
     // Löschen Button
     if (aktuelleHalleInBox !== "" && aktuelleHalleInBox !== "---") {
         html += `
@@ -8804,6 +8786,20 @@ function handleReservationUI(time, slot, klasse) {
         }
     });
 
+    // Eigene Räumlichkeit ganz unten im selben Button-Stil (Übernahme per Enter)
+    html += `
+        <div class="hallen-option-wrapper ${istEigenerRaumAktiv ? 'selected' : ''}">
+            <div class="opt-locker ${istEigenerRaumAktiv ? 'active' : ''}" onclick="document.getElementById('custom-raum-input')?.focus()">
+                <span class="material-symbols-outlined" style="margin-right: 12px;">edit_location_alt</span>
+                <input type="text"
+                       id="custom-raum-input"
+                       placeholder="Eigene Räumlichkeit eintragen..."
+                       value="${istEigenerRaumAktiv ? aktuelleHalleInBox.replace(/"/g, '&quot;') : ''}"
+                       onkeydown="if(event.key==='Enter'){event.preventDefault();window.applyCustomHalleSelection('${time}','${slot}','${klasse}',this);}"
+                       style="flex: 1; min-width: 0; background: transparent; color: inherit; border: none; outline: none; font: inherit; padding: 0;" />
+            </div>
+        </div>`;
+
     html += `</div></div>`;
 
     if (typeof renderFooter === 'function') {
@@ -8821,8 +8817,8 @@ function handleReservationUI(time, slot, klasse) {
 
 window.applyCustomHalleSelection = function(time, slot, klasse, triggerEl) {
     const inputEl = document.getElementById('custom-raum-input');
-    const btnEl = document.getElementById('custom-raum-btn') || triggerEl;
-    if (!inputEl || !btnEl) return;
+    const wrapperEl = triggerEl ? (triggerEl.closest('.hallen-option-wrapper') || triggerEl) : null;
+    if (!inputEl || !wrapperEl) return;
 
     const eigenerRaum = inputEl.value.trim();
     if (!eigenerRaum) {
@@ -8830,7 +8826,7 @@ window.applyCustomHalleSelection = function(time, slot, klasse, triggerEl) {
         return;
     }
 
-    window.applyHalleSelection(eigenerRaum, time, slot, klasse, btnEl, '');
+    window.applyHalleSelection(eigenerRaum, time, slot, klasse, wrapperEl, '');
 };
 
 // --- GLOBALE VARIABLEN UND FUNKTIONEN ---
@@ -8881,14 +8877,7 @@ window.applyHalleSelection = async function(neueHalle, time, slot, klasse, btn, 
                 });
 
                 if (istBereitsVergeben) {
-                    alert(`🛑 Kollision! Diese Räumlichkeit (oder ein Teil davon) wurde soeben von ${belegtDurch} reserviert.`);
-                    
-                    if (typeof closeEditor === 'function') closeEditor();
-                    const dp = document.getElementById('datePicker');
-                    if (typeof changeDayAndLoad === 'function' && dp) {
-                        await changeDayAndLoad(dp.value);
-                    }
-                    return;
+                    alert(`Achtung! Du wirst diese Räumlichkeit mit ${belegtDurch} teilen!`);
                 }
             }
         } catch (err) {
