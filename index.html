@@ -14447,8 +14447,106 @@ window.cancelAddMode = function() {
     
 
 /* ============================================================
-   LEKTION ENTFERNEN (Interaktionsmodus + Bestätigung -> window.removeLektionFuerTag)
+   LEKTION ENTFERNEN (Interaktionsmodus + Rückfrage + DB-Reset)
    ============================================================ */
+
+window.removeLektionFuerTag = async function(time = "", slot = "", klasse = "", box = null) {
+    const dp = document.getElementById('datePicker');
+    const targetDate = dp?.value || new Date().toISOString().split('T')[0];
+
+    const targetBox = box || window.currentEditBox || (slot ? document.querySelector(`[data-slot="${slot}"]`) : null);
+    const slotNum = parseInt(slot || targetBox?.getAttribute('data-slot') || "0", 10);
+
+    if (!slotNum || slotNum < 1 || slotNum > 60) {
+        console.warn("Kein gültiger Slot zum Entfernen gefunden.");
+        return;
+    }
+
+    let rawUserKuerzel = "";
+    if (typeof userKuerzel === 'string' && userKuerzel.trim() !== "") {
+        rawUserKuerzel = userKuerzel;
+    } else if (typeof window.userKuerzel === 'string' && window.userKuerzel.trim() !== "") {
+        rawUserKuerzel = window.userKuerzel;
+    } else {
+        const el = document.getElementById('userKuerzel');
+        rawUserKuerzel = el ? (el.value || "") : "";
+    }
+    const safeUserKuerzel = String(rawUserKuerzel).trim();
+
+    if (typeof supabaseClient !== 'undefined') {
+        const { data: existing, error: fetchErr } = await supabaseClient
+            .from('buchungen_db')
+            .select('id')
+            .eq('datum', targetDate)
+            .eq('slot', slotNum);
+
+        if (fetchErr) {
+            console.error("Fehler beim Prüfen von buchungen_db:", fetchErr);
+            return;
+        }
+
+        const dbPayload = {
+            datum: targetDate,
+            slot: slotNum,
+            klasse: "verschoben",
+            halle: "",
+            typ: "",
+            verfasser: safeUserKuerzel,
+            kommentar: "",
+            material: "",
+            details: "",
+            weitergabe: null
+        };
+
+        const { error: saveErr } = (existing && existing.length > 0)
+            ? await supabaseClient.from('buchungen_db').update(dbPayload).eq('datum', targetDate).eq('slot', slotNum)
+            : await supabaseClient.from('buchungen_db').insert([dbPayload]);
+
+        if (saveErr) {
+            console.error("Fehler beim Speichern von 'verschoben':", saveErr);
+            return;
+        }
+    }
+
+    if (window.lastPlanData && window.lastPlanData[slotNum]) {
+        window.lastPlanData[slotNum] = {
+            klasse: "",
+            lehrer: "",
+            halle: "",
+            typ: "",
+            verfasser: "",
+            kommentar: "",
+            material: "",
+            details: "",
+            weitergabe: null
+        };
+    }
+
+    const boxToClear = targetBox || document.querySelector(`[data-slot="${slotNum}"]`);
+    if (boxToClear) {
+        boxToClear.className = "box empty not-mine";
+        boxToClear.style.backgroundColor = "";
+        boxToClear.style.color = "";
+        boxToClear.style.outline = "";
+        boxToClear.style.outlineOffset = "";
+        boxToClear.style.cursor = "default";
+        boxToClear.dataset.lastManualUpdate = Date.now().toString();
+
+        const klassenEl = boxToClear.querySelector('.klasse-label');
+        const lehrerEl = boxToClear.querySelector('.lehrer-info');
+        const halleEl = boxToClear.querySelector('.halle-label');
+        const lockEl = boxToClear.querySelector('.lock-icon-container');
+        const notizEl = boxToClear.querySelector('.box-notiz-icon');
+        const matEl = boxToClear.querySelector('.material-indicator');
+
+        if (klassenEl) klassenEl.innerText = "";
+        if (lehrerEl) lehrerEl.innerText = "";
+        if (halleEl) halleEl.innerText = "";
+        if (lockEl) lockEl.innerHTML = "";
+        if (notizEl) notizEl.remove();
+        if (matEl) matEl.remove();
+    }
+};
 
 window.startRemoveMode = function() {
     if (typeof window.cancelInteractionMode === 'function') {
@@ -14556,15 +14654,11 @@ window._handleRemoveBoxClick = async function(e) {
 
     const bestaetigt = confirm(`Bist du sicher, dass du die Lektion "${klasse}" (${time}) für diesen Tag entfernen möchtest?`);
     if (!bestaetigt) {
-        return; // Modus bleibt aktiv, falls du eine andere Box wählen oder Abbrechen klicken willst
+        return;
     }
 
     window.currentEditBox = box;
-
-    if (typeof window.removeLektionFuerTag === 'function') {
-        await window.removeLektionFuerTag(time, slot, klasse, box);
-    }
-
+    await window.removeLektionFuerTag(time, slot, klasse, box);
     window.stopRemoveMode();
 };
 
