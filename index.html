@@ -4439,11 +4439,11 @@ input.stellvertretung-input {
             <img src="icon-512.png" alt="Logo" style="width: 100%; height: 100%; object-fit: contain; border-radius: 6px;">
         </a>
 
-        <!-- STUNDENPLAN MIT DROPDOWN-MENÜ -->
+        <!-- UNTERRICHT MIT DROPDOWN-MENÜ -->
         <div class="header-nav-container">
             <button class="header-nav-link" id="stundenplan-menu-btn" onclick="toggleHeaderDropdown('stundenplan-dropdown', event)">
                 <span class="material-symbols-outlined">calendar_month</span>
-                <span>STUNDENPLAN</span>
+                <span>UNTERRICHT</span>
             </button>
 
             <!-- Das Dropdown-Menü unterhalb des Stundenplan-Buttons -->
@@ -14446,6 +14446,127 @@ window.cancelAddMode = function() {
 };
     
 
+/* ============================================================
+   LEKTION ENTFERNEN (Interaktionsmodus + Bestätigung -> window.removeLektionFuerTag)
+   ============================================================ */
+
+window.startRemoveMode = function() {
+    if (typeof window.cancelInteractionMode === 'function') {
+        window.cancelInteractionMode();
+    }
+
+    window.currentInteractionMode = 'remove_lektion';
+    document.body.classList.add('remove-lektion-mode');
+
+    const planContainer = document.getElementById('plan-container');
+    if (planContainer) {
+        planContainer.querySelectorAll('.box:not(.zeit-box):not(.empty)').forEach(box => {
+            box.classList.add('removable-highlight');
+            box.style.outline = '2px dashed #e57373';
+            box.style.outlineOffset = '-2px';
+            box.style.cursor = 'pointer';
+        });
+    }
+
+    let banner = document.getElementById('interaction-mode-banner');
+    if (!banner) {
+        banner = document.createElement('div');
+        banner.id = 'interaction-mode-banner';
+        Object.assign(banner.style, {
+            position: 'fixed',
+            top: '70px',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            background: '#2b1616',
+            color: '#ffb4b4',
+            border: '1px solid #8c2d2d',
+            padding: '10px 18px',
+            borderRadius: '10px',
+            zIndex: '9999',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '12px',
+            boxShadow: '0 6px 20px rgba(0,0,0,0.45)',
+            fontSize: '0.95rem'
+        });
+        document.body.appendChild(banner);
+    }
+
+    banner.innerHTML = `
+        <span class="material-symbols-outlined" style="color:#ff7b7b;">remove_circle</span>
+        <span>Klicke auf eine <b>gefüllte Box</b>, um die Lektion für diesen Tag zu entfernen.</span>
+        <button type="button" onclick="window.stopRemoveMode()" 
+                style="background:#4a2020; color:#fff; border:1px solid #8c2d2d; border-radius:6px; padding:4px 10px; cursor:pointer; font:inherit;">
+            Abbrechen
+        </button>
+    `;
+
+    if (planContainer) {
+        planContainer.removeEventListener('click', window._handleRemoveBoxClick, true);
+        planContainer.addEventListener('click', window._handleRemoveBoxClick, true);
+    }
+    document.removeEventListener('keydown', window._handleRemoveModeEsc);
+    document.addEventListener('keydown', window._handleRemoveModeEsc);
+};
+
+window._handleRemoveModeEsc = function(e) {
+    if (e.key === 'Escape' && window.currentInteractionMode === 'remove_lektion') {
+        window.stopRemoveMode();
+    }
+};
+
+window.stopRemoveMode = function() {
+    if (window.currentInteractionMode === 'remove_lektion') {
+        window.currentInteractionMode = null;
+    }
+    document.body.classList.remove('remove-lektion-mode');
+
+    const planContainer = document.getElementById('plan-container');
+    if (planContainer) {
+        planContainer.removeEventListener('click', window._handleRemoveBoxClick, true);
+        planContainer.querySelectorAll('.removable-highlight').forEach(box => {
+            box.classList.remove('removable-highlight');
+            box.style.outline = '';
+            box.style.outlineOffset = '';
+        });
+    }
+
+    document.removeEventListener('keydown', window._handleRemoveModeEsc);
+
+    const banner = document.getElementById('interaction-mode-banner');
+    if (banner) banner.remove();
+};
+
+window._handleRemoveBoxClick = async function(e) {
+    if (window.currentInteractionMode !== 'remove_lektion') return;
+
+    const box = e.target.closest('.box:not(.zeit-box)');
+    if (!box) return;
+
+    e.preventDefault();
+    e.stopPropagation();
+
+    const slot = box.getAttribute('data-slot');
+    const time = box.getAttribute('data-time') || "";
+    const klasse = box.querySelector('.klasse-label')?.innerText.trim() || "";
+
+    if (box.classList.contains('empty') || !klasse) {
+        return;
+    }
+
+    const bestaetigt = confirm(`Bist du sicher, dass du die Lektion "${klasse}" (${time}) für diesen Tag entfernen möchtest?`);
+    if (!bestaetigt) {
+        return; // Modus bleibt aktiv, falls du eine andere Box wählen oder Abbrechen klicken willst
+    }
+
+    window.currentEditBox = box;
+
+    if (typeof window.removeLektionFuerTag === 'function') {
+        await window.removeLektionFuerTag(time, slot, klasse, box);
+    }
+
+    window.stopRemoveMode();
+};
 
 
 
